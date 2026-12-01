@@ -202,7 +202,7 @@ func refreshObs(_: AXObserver, ax: AXUIElement, notif: CFString, _: UnsafeMutabl
     let pid = axTaskLocalAppThreadToken?.pid
     let isFocusOrMainNotif = notif == kAXFocusedWindowChangedNotification || notif == kAXMainWindowChangedNotification
     let notifWinId: UInt32? = isFocusOrMainNotif ? ax.containingNativeWindowId() : nil
-    let notifWinTitle: String? = (isFocusOrMainNotif && notifWinId != nil) ? ax.get(Ax.titleAttr) : nil
+    let notifWinTitle: String? = (isFocusOrMainNotif && notifWinId != nil) ? ax.getIndividual(Ax.titleAttr) : nil
     Task.startUnstructured { @MainActor in
         if !TrayMenuModel.shared.isEnabled { return }
         if let pid, let app = MacApp.allAppsMap[pid] {

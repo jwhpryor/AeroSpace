@@ -337,7 +337,7 @@ final class MacApp: AbstractApp {
         else { return }
         if let (count, title) = try? await thread.runInLoop(.cancellable, { [windows] _ -> (Int, String)? in
             guard let axWin = windows.threadGuarded[nativeWindowId]?.ax,
-                  let title = axWin.get(Ax.titleAttr),
+                  let title = axWin.getIndividual(Ax.titleAttr),
                   title.contains("- Google Chrome"),
                   let snap = readChromeWindowTabsSnapshot(axWin)
             else { return nil }
@@ -637,13 +637,13 @@ final class MacApp: AbstractApp {
         // without mutating kAXMainAttribute or stealing focus.
         guard let (snap, currentWinTitle) = try? await thread.runInLoop(.cancellable, { [axApp, windows] _ -> (ChromeWindowTabsSnapshot, String)? in
             let appEl = axApp.threadGuarded
-            if let currentWins = appEl.get(Ax.windowsAttr),
+            if let currentWins = appEl.getIndividual(Ax.windowsAttr),
                currentWins.contains(where: { windows.threadGuarded[$0.windowId] == nil })
             {
                 return nil
             }
             guard let axWin = windows.threadGuarded[winId]?.ax,
-                  let winTitle = axWin.get(Ax.titleAttr),
+                  let winTitle = axWin.getIndividual(Ax.titleAttr),
                   winTitle.contains("- Google Chrome"),
                   let snap = readChromeWindowTabsSnapshot(axWin)
             else { return nil }
@@ -738,7 +738,7 @@ final class MacApp: AbstractApp {
 
         guard let updates = try? await thread.runInLoop(.cancellable, { [axApp, windows] _ -> [(UInt32, Int, String)] in
             let appEl = axApp.threadGuarded
-            guard let axWins = appEl.get(Ax.windowsAttr) else { return [] }
+            guard let axWins = appEl.getIndividual(Ax.windowsAttr) else { return [] }
             if axWins.contains(where: { windows.threadGuarded[$0.windowId] == nil }) {
                 return []
             }
@@ -746,7 +746,7 @@ final class MacApp: AbstractApp {
             var checkedStd = 0
             for entry in axWins {
                 guard let axWin = windows.threadGuarded[entry.windowId]?.ax,
-                      let title = axWin.get(Ax.titleAttr),
+                      let title = axWin.getIndividual(Ax.titleAttr),
                       title.contains("- Google Chrome")
                 else { continue }
                 if let snap = readChromeWindowTabsSnapshot(axWin) {
@@ -808,7 +808,7 @@ final class MacApp: AbstractApp {
 
         let result = try? await thread.runInLoop(.cancellable) { [axApp, windows] _ -> (UInt32?, String?, String?) in
             let appEl = axApp.threadGuarded
-            let oldWindowIds = Set(appEl.get(Ax.windowsAttr)?.map(\.windowId) ?? [])
+            let oldWindowIds = Set(appEl.getIndividual(Ax.windowsAttr)?.map(\.windowId) ?? [])
             if let fromWindowId, let axWin = windows.threadGuarded[fromWindowId]?.ax {
                 axWin.set(Ax.isMainAttr, true)
                 AXUIElementPerformAction(axWin, kAXRaiseAction as CFString)
@@ -817,7 +817,7 @@ final class MacApp: AbstractApp {
             var didPress = false
             for _ in 0 ..< 15 {
                 if let moveItem = findMoveTabToNewWindowMenuItem(appEl),
-                   moveItem.get(Ax.enabledAttr) == true
+                   moveItem.getIndividual(Ax.enabledAttr) == true
                 {
                     _ = AXUIElementPerformAction(moveItem, kAXPressAction as CFString)
                     didPress = true
@@ -830,16 +830,16 @@ final class MacApp: AbstractApp {
             if didPress {
                 for _ in 0 ..< 15 {
                     Thread.sleep(forTimeInterval: 0.02)
-                    if let currentWins = appEl.get(Ax.windowsAttr),
+                    if let currentWins = appEl.getIndividual(Ax.windowsAttr),
                        let created = currentWins.first(where: { !oldWindowIds.contains($0.windowId) })
                     {
                         newWindowId = created.windowId
-                        newWinTitle = created.ax.get(Ax.titleAttr)
+                        newWinTitle = created.ax.getIndividual(Ax.titleAttr)
                         break
                     }
                 }
             }
-            let updatedFromTitle = fromWindowId.flatMap { windows.threadGuarded[$0]?.ax.get(Ax.titleAttr) }
+            let updatedFromTitle = fromWindowId.flatMap { windows.threadGuarded[$0]?.ax.getIndividual(Ax.titleAttr) }
             return (newWindowId, updatedFromTitle, newWinTitle)
         }
 
@@ -1505,7 +1505,7 @@ private func readChromeWindowTabsSnapshot(_ axWin: AXUIElement) -> ChromeWindowT
         guard unsafe AXUIElementCopyAttributeValue(child, kAXRoleAttribute as CFString, &roleRef) == .success,
               (roleRef as? String) == "AXRadioButton"
         else { continue }
-        let rawTitle = child.get(Ax.titleAttr) ?? ""
+        let rawTitle = child.getIndividual(Ax.titleAttr) ?? ""
         var valRef: CFTypeRef?
         if unsafe AXUIElementCopyAttributeValue(child, kAXValueAttribute as CFString, &valRef) == .success {
             if let num = valRef as? NSNumber, num.intValue != 0 {
@@ -1530,7 +1530,7 @@ private func findChromeTabSubmenuItems(_ axApp: AXUIElement) -> [AXUIElement]? {
     guard unsafe AXUIElementCopyAttributeValue(menuBar, kAXChildrenAttribute as CFString, &childrenRef) == .success,
           let topItems = childrenRef as? [AXUIElement]
     else { return nil }
-    for item in topItems where item.get(Ax.titleAttr) == "Tab" {
+    for item in topItems where item.getIndividual(Ax.titleAttr) == "Tab" {
         var subRef: CFTypeRef?
         guard unsafe AXUIElementCopyAttributeValue(item, kAXChildrenAttribute as CFString, &subRef) == .success,
               let subMenu = (subRef as? [AXUIElement])?.first
@@ -1546,7 +1546,7 @@ private func findChromeTabSubmenuItems(_ axApp: AXUIElement) -> [AXUIElement]? {
 
 private func findMoveTabToNewWindowMenuItem(_ axApp: AXUIElement) -> AXUIElement? {
     guard let subItems = findChromeTabSubmenuItems(axApp) else { return nil }
-    return subItems.first(where: { $0.get(Ax.titleAttr) == "Move Tab to New Window" })
+    return subItems.first(where: { $0.getIndividual(Ax.titleAttr) == "Move Tab to New Window" })
 }
 
 private func stripChromeTitleSuffix(_ windowTitle: String) -> String {
@@ -1588,7 +1588,7 @@ private func chromeWindowTitle(_ windowTitle: String, matchesTabMenuTitle tabTit
 private func titleChangedObs(_: AXObserver, ax: AXUIElement, _: CFString, _: UnsafeMutableRawPointer?) {
     guard let pid = axTaskLocalAppThreadToken?.pid,
           let windowId = ax.containingNativeWindowId(),
-          let title = ax.get(Ax.titleAttr)
+          let title = ax.getIndividual(Ax.titleAttr)
     else { return }
     Task.startUnstructured { @MainActor in
         guard let app = MacApp.allAppsMap[pid] else { return }
